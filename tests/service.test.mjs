@@ -1,0 +1,19 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createService} from '../server/service.mjs';
+import {whitelistNames} from '../server/rcon.mjs';
+import worker from '../worker/index.js';
+const base={INVITE_CODE:'test-only-code',RCON_PASSWORD:'test-only-password',RCON_HOST:'127.0.0.1',SERVER_ADDRESS:'localhost:25565'};
+async function fixture(fn){const dir=await mkdtemp(join(tmpdir(),'wl-test-'));try{await fn({...base,DATA_DIR:dir})}finally{await rm(dir,{recursive:true,force:true})}}
+const list=names=>names.length?'There are '+names.length+' whitelisted player(s): '+names.join(', '):'There are no whitelisted players';
+test('parse empty, singular/plural and current Vanilla command output; reject unrelated output',()=>{assert.deepEqual(whitelistNames(list([])),[]);assert.deepEqual(whitelistNames(list(['Steve','Alex'])),['Steve','Alex']);assert.deepEqual(whitelistNames('There are 1 whitelisted players: Steve'),['Steve']);assert.throws(()=>whitelistNames('Unknown command'));assert.throws(()=>whitelistNames('There are 2 whitelisted players: Steve'))});
+test('invalid invite and command injection never execute RCON',()=>fixture(async env=>{let calls=0;const s=createService(env,async()=>{calls++;return list([])});assert.equal((await s.register({nickname:'Steve',inviteCode:'wrong'},'a')).status,403);assert.equal((await s.register({nickname:'Steve\nop Bad',inviteCode:base.INVITE_CODE},'a')).status,400);assert.equal(calls,0)}));
+test('verified add, duplicate and serialized concurrent additions',()=>fixture(async env=>{let names=[];let adds=0;const s=createService(env,async(_,cmd)=>{if(cmd==='whitelist list')return list(names);adds++;names.push(cmd.split(' ')[2]);return 'Added'});const result=await Promise.all([s.register({nickname:'Steve',inviteCode:base.INVITE_CODE},'a'),s.register({nickname:'Steve',inviteCode:base.INVITE_CODE},'b')]);assert.equal(adds,1);assert.equal(result[0].status,200);assert.equal(result[0].body.alreadyRegistered,false);assert.equal(result[1].body.alreadyRegistered,true);assert.match(await readFile(env.DATA_DIR+'/registrations.jsonl','utf8'),/registered/)}));
+test('failed add is not reported as successful',()=>fixture(async env=>{const s=createService(env,async()=>list([]));assert.equal((await s.register({nickname:'NotAPlayer',inviteCode:base.INVITE_CODE},'a')).status,400)}));
+test('lost add response is checked against actual server list',()=>fixture(async env=>{let names=[];const s=createService(env,async(_,cmd)=>{if(cmd==='whitelist list')return list(names);names=['Steve'];throw new Error('RCON_TIMEOUT')});const r=await s.register({nickname:'Steve',inviteCode:base.INVITE_CODE},'a');assert.equal(r.status,200);assert.equal(r.body.nickname,'Steve')}));
+test('bad invite requests are limited',()=>fixture(async env=>{const s=createService(env);for(let i=0;i<8;i++)assert.equal((await s.register({inviteCode:'bad'},'a')).status,403);assert.equal((await s.register({inviteCode:'bad'},'a')).status,429)}));
+test('unconfigured service and hosted API fail closed',async()=>{assert.equal((await createService({}).register({},'a')).status,503);const request=new Request('https://example.com/api/register',{method:'POST',headers:{Origin:'https://example.com','Content-Type':'application/json'},body:'{}'});assert.equal((await worker.fetch(request,{})).status,503);const r=await worker.fetch(new Request('https://example.com/api/status'),{});assert.deepEqual(await r.json(),{configured:false})});
+test('cross-origin registration blocked',async()=>{const r=await worker.fetch(new Request('https://example.com/api/register',{method:'POST',headers:{Origin:'https://evil.example'},body:'{}'}),{});assert.equal(r.status,403)});
