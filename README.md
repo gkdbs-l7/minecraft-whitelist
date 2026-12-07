@@ -6,11 +6,26 @@
 
 마크 서버와 같은 머신에서 실행하는 구성을 권장합니다.
 
+프라이빗 저장소이므로 서버의 GitHub 계정 또는 SSH 키에 이 저장소를 읽을 권한이 있어야 합니다. 아래는 SSH 방식입니다.
+
 ```sh
+git clone git@github.com:gkdbs-l7/minecraft-whitelist.git
+cd minecraft-whitelist
 cp .env.example .env
 # .env의 INVITE_CODE, RCON_PASSWORD, SERVER_ADDRESS를 입력
 npm start
 ```
+
+외부 npm 의존성이 없어서 `npm install`은 필요하지 않습니다. `.env`와 `data/`는 Git에서 제외되어 서버별 설정과 등록 기록은 저장소에 올라가지 않습니다.
+
+## 서버에서 업데이트
+
+```sh
+cd minecraft-whitelist
+git pull --ff-only origin main
+```
+
+실행 중인 앱 프로세스를 종료한 뒤 `npm start`로 다시 실행합니다. systemd나 다른 프로세스 관리자를 사용 중이면 해당 서비스를 재시작합니다. `.env`와 `data/`는 그대로 유지됩니다.
 
 브라우저에서 http://127.0.0.1:3000 에 접속합니다. 설정이 비어 있으면 페이지는 열리지만 등록은 거부됩니다.
 
