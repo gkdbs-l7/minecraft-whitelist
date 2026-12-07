@@ -6,10 +6,10 @@
 
 마크 서버와 같은 머신에서 실행하는 구성을 권장합니다.
 
-프라이빗 저장소이므로 서버의 GitHub 계정 또는 SSH 키에 이 저장소를 읽을 권한이 있어야 합니다. 아래는 SSH 방식입니다.
+공개 저장소이므로 GitHub 로그인이나 SSH 키 없이 HTTPS로 내려받을 수 있습니다.
 
 ```sh
-git clone git@github.com:gkdbs-l7/minecraft-whitelist.git
+git clone https://github.com/gkdbs-l7/minecraft-whitelist.git
 cd minecraft-whitelist
 cp .env.example .env
 # .env의 INVITE_CODE, RCON_PASSWORD, SERVER_ADDRESS를 입력
